@@ -5,6 +5,22 @@ import { renderSuccessPage } from '../lib/success-page.mjs'
 import snapshot from '../lib/snapshot.mjs'
 import { payment } from '../lib/paypal.mjs'
 
+// Vercel Web Analytics for server-rendered HTML. Retain campaign attribution,
+// but never include checkout tokens, form values or arbitrary query strings.
+const analytics = `<script>
+window.va = window.va || function(){ (window.vaq = window.vaq || []).push(arguments) }
+window.va('beforeSend', function(event) {
+  const url = new URL(event.url,location.origin)
+  const clean = new URL(url.pathname,url.origin)
+  for (const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term']) {
+    const value = url.searchParams.get(key)
+    if (value) clean.searchParams.set(key,value)
+  }
+  return { ...event, url:clean.href }
+})
+</script>
+<script defer src="/_vercel/insights/script.js"></script>`
+
 let last = snapshot
 
 export default async function handler(req,res) {
@@ -29,6 +45,9 @@ export default async function handler(req,res) {
   }
   const send=page=>{
     if(testing) page=page.replace('<title>','<title>TEST ONLY | ').replace(/<body[^>]*>/,tag=>tag+testBar)
+    else if(process.env.VERCEL_ENV==='production' && (!route || route==='checkout')) {
+      page=page.replace('</head>',analytics+'\n</head>')
+    }
     return res.end(req.method==='HEAD'?undefined:page)
   }
   res.setHeader('Content-Type','text/html; charset=utf-8')

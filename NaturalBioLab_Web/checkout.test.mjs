@@ -172,3 +172,26 @@ test('sandbox fulfillment uses test-only credentials, API, and PDF',async t=>{
  assert(r.body.includes('TEST ONLY'))
  assert(!r.body.includes('playbook.pdf'))
 })
+
+test('analytics counts production pages only and filters checkout identifiers',async t=>{
+ setupTestEnv(t,{VERCEL_ENV:'production',PAYPAL_MODE:'live',VERCEL_PROJECT_PRODUCTION_URL:'natural-biolab-relief.vercel.app'})
+ mock(t,[()=>new Response(render(snapshot))])
+ const html=async route=>{
+   const r=res()
+   await handler({url:route,method:'GET'},r)
+   return r.body
+ }
+ const script='/_vercel/insights/script.js'
+ const checkout=await html('/api/index?route=checkout')
+ for (const page of [await html('/'),checkout]) assert.equal(page.split(script).length,2)
+ let filter
+ const js=checkout.match(/<script>([\s\S]*?)<\/script>/)[1]
+ new Function('window','location',js)({va:(name,f)=>{if(name==='beforeSend')filter=f}},{origin:'https://example.org'})
+ assert.equal(filter({url:'https://example.org/?utm_source=instagram&token=private#reviews'}).url,'https://example.org/?utm_source=instagram')
+ assert(!(await html('/api/index?route=success&token=test')).includes(script))
+ process.env.VERCEL_ENV='preview'
+ assert(!(await html('/api/index?route=checkout')).includes(script))
+ process.env.VERCEL_ENV='production'
+ process.env.PAYPAL_MODE='sandbox'
+ assert(!(await html('/api/index?route=checkout')).includes(script))
+})
