@@ -11,6 +11,7 @@ export function renderSuccessPage() {
   .ok-card{background:#111214;border:1px solid rgba(114,214,162,.35);border-radius:18px;padding:32px;text-align:center}
   .ok-pill{display:inline-block;padding:5px 14px;border-radius:99px;background:#245c43;color:#fff;font-size:.84rem;font-weight:700;margin-bottom:14px}
   .ok-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:16px 20px;border-radius:12px;background:linear-gradient(135deg,#e8c56b,#c99d3b);color:#111;font-weight:700;font-size:1.05rem;text-decoration:none;margin-top:18px}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>

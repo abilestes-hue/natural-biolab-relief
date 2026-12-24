@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {renderCheckoutPage} from './lib/checkout-page.mjs'
+import {render} from './lib/content.mjs'
+import snapshot from './lib/snapshot.mjs'
+import {createOrder,captureOrder,payment} from './lib/paypal.mjs'
+import create from './api/paypal-create.js'
+import capture from './api/paypal/capture-order.js'
+process.env.PAYPAL_CLIENT_ID='example-id'
+process.env.PAYPAL_CLIENT_SECRET='notreal'
+process.env.PDF_DOWNLOAD_URL='https://example.org/playbook.pdf'
+const id='SAMPLE1234567890'
+const approval='https://www.paypal.com/checkoutnow?token='+id
+const mock=(t,steps)=>t.mock.method(globalThis,'fetch',async(url,options)=>{
+ const next=steps.shift()
+ assert(next,'unexpected request')
+ if(typeof next==='function')return next(url,options)
+ return Response.json(next)
+})
+const token={access_token:'demo'}
+const amount={currency_code:'USD',value:'7.00'}
+const unit={custom_id:'NBL-RELIEF-PDF-30',amount}
+const order={id,intent:'CAPTURE',status:'APPROVED',purchase_units:[unit]}
+const paid={...order,status:'COMPLETED',purchase_units:[{...unit,payments:{captures:[{status:'COMPLETED',amount}]}}]}
+const res=()=>({headers:{},setHeader(k,v){this.headers[k]=v},end(data){this.body=data}})
+const post={method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'}}
+test('three direct buttons or optional review',()=>{
+ const page=render(snapshot)
+ assert(!page.includes('<dialog'))
+ assert.equal(page.match(/<button type="submit"/g).length,3)
+ assert(page.includes('action="/api/paypal-create" method="post"'))
+ process.env.CHECKOUT_FLOW='review'
+ assert.equal(render(snapshot).split('href="/checkout"').length-1,3)
+ delete process.env.CHECKOUT_FLOW
+})
+test('escaped configuration, canceled checkout and manual retry only',()=>{
+ process.env.CHECKOUT_HEADING='<test>'
+ const page=renderCheckoutPage(new URLSearchParams('canceled=1'))
+ assert(page.includes('&lt;test&gt;')&&page.includes('Checkout canceled')&&!page.includes('old()'))
+})
+test('secure direct redirect with fixed USD total',async t=>{
+ const r=res()
+ mock(t,[token,(url,opts)=>{
+   const o=JSON.parse(opts.body)
+   assert.equal(o.purchase_units[0].amount.value,'7.00')
+   assert.equal(o.payment_source.paypal.experience_context.landing_page,'BILLING')
+   assert.equal(o.payment_source.paypal.experience_context.return_url,'https://natural-biolab-relief.vercel.app/success')
+   return Response.json({id,links:[{rel:'payer-action',href:approval}]})
+ }])
+ await create({...post,body:{amount:'0.01'}},r)
+ assert.equal(r.statusCode,303)
+ assert.equal(r.headers.Location,approval)
+})
+test('reject unsafe URLs',async t=>{
+ mock(t,[token,{id,links:[{rel:'approve',href:approval.replace('paypal.com','paypal.com.example.org')}]}])
+ await assert.rejects(createOrder(),/redirect/)
+})
+test('authorization failure returns review page without secrets',async t=>{
+ mock(t,[()=>Response.json({error:'invalid_client',error_description:'Client Authentication failed'},{status:401})])
+ const r=res();await payment(post,r,'create');assert.equal(r.headers.Location,'/checkout?error=auth')
+})
+test('approved order verified after capture and retry without repeat charge',async t=>{
+ const m=mock(t,[token,order,paid,paid,token,paid])
+ assert.equal((await captureOrder(id)).downloadUrl,process.env.PDF_DOWNLOAD_URL)
+ assert.equal((await captureOrder(id)).status,'COMPLETED')
+ assert.equal(m.mock.calls.filter(c=>c.arguments[0].endsWith('/capture')).length,1)
+})
+test('pending, refunded and mismatched orders do not unlock PDF',async t=>{
+ const pending=structuredClone(paid);pending.purchase_units[0].payments.captures[0].status='PENDING'
+ const refunded=structuredClone(paid);refunded.purchase_units[0].payments.refunds=[{}]
+ for(const o of [pending,refunded,{...paid,purchase_units:[{...unit,amount:{...amount,value:'1.00'}}]},{...order,status:'CREATED'}]){
+   const m=mock(t,[token,o])
+   const r=res();await capture({...post,body:{orderID:id}},r)
+   assert.equal(r.statusCode,400);assert(!r.body.includes('playbook.pdf'))
+   m.mock.restore()
+ }
+})
+test('invalid ID fails without contacting PayPal',async()=>await assert.rejects(captureOrder('123'),/invalid/))
