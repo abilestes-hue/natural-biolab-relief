@@ -1,18 +1,17 @@
 # Natural BioLab checkout
 
-The three $7 buttons submit a form directly to the server. PayPal handles payment details. The order is for one digital item at US$7 with no shipping. PayPal decides whether to show guest debit or credit card payment.
+All three purchase links open /checkout in a new tab. PayPal's official JavaScript SDK shows available methods and securely hosts the payment fields. Guest debit or credit card access depends on PayPal eligibility. If the SDK cannot load, the fallback opens PayPal checkout. The server charges US$7 for one digital item with no shipping. The US$32 sale discount is already included.
 
-## Edit the order summary
+## Edit the checkout
 
-Open /checkout to preview the black and gold summary. It also appears on cancellation or when PayPal is unavailable. Change the fields at the top of lib/checkout-page.mjs, or use these optional Vercel environment variables and redeploy.
+Change the defaults in lib/checkout-page.mjs or set these optional Vercel environment variables and redeploy. Email is optional. When provided, it and the selected country go to PayPal for the order. The site does not send email or store a customer database.
 
 | Setting | What it changes |
 | --- | --- |
-| CHECKOUT_FLOW | Set to review to show the summary before PayPal. Leave unset for direct checkout. |
-| CHECKOUT_HEADING | Order summary heading |
-| CHECKOUT_NOTE | Line below the heading |
-| CHECKOUT_BUTTON | Text on the summary button |
-| CHECKOUT_ACCENT | Six-digit hex color with leading #. Choose a light color for dark text. |
+| CHECKOUT_HEADING | Heading above the country selector |
+| CHECKOUT_NOTE | Text under the total |
+| CHECKOUT_BUTTON | Hosted checkout fallback button text |
+| CHECKOUT_ACCENT | Six-digit hex color for links and input focus |
 | PAYPAL_BRAND_NAME | Brand requested on the PayPal screen, subject to PayPal account settings |
 | PAYPAL_ITEM_NAME | Item name sent to PayPal |
 

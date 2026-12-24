@@ -56,7 +56,7 @@ async function connect(cfg) {
   }
 }
 
-export async function createOrder() {
+export async function createOrder(buyer=null) {
   const cfg = settings()
   const send = await connect(cfg)
   const item = (process.env.PAYPAL_ITEM_NAME?.trim() || 'The 5-Minute Natural Relief Bible (PDF)').slice(0,120)
@@ -71,12 +71,20 @@ export async function createOrder() {
       items:[{name:item,sku,quantity:'1',category:'DIGITAL_GOODS',unit_amount:price}]}],
     payment_source:{paypal:{experience_context:context}}
   }
+  if (buyer) {
+    // The JS SDK selects the funding source, including PayPal-hosted card fields.
+    // Do not preselect a wallet or supply a redirect-only payment_source.
+    delete order.payment_source
+    order.application_context={brand_name:context.brand_name,shipping_preference:'NO_SHIPPING',user_action:'PAY_NOW'}
+    if (buyer.email) order.payer={email_address:buyer.email,address:{country_code:buyer.country}}
+  }
   let {r,data}=await send('',order,randomUUID())
   // Some PayPal profiles only accept the default landing page.
   if ([400,422].includes(r.status) && !data.id && data.details?.some(d=>d.field?.endsWith('/landing_page'))) {
     delete context.landing_page
     ;({r,data}=await send('',order,randomUUID()))
   }
+  if (buyer && r.ok && validId(data.id)) return {id:data.id}
   const action=data.links?.find(l=>l.rel==='payer-action'||l.rel==='approve')?.href
   if (!r.ok || !validId(data.id) || !action) throw failure('order')
   const target = new URL(action)
@@ -140,7 +148,19 @@ export async function payment(req,res,action) {
   }
   try {
     if(action==='create') {
-      const result=await createOrder()
+      let buyer=null
+      if (!direct && req.headers['x-nbl-checkout']==='sdk') {
+        let fields=req.body
+        if (typeof fields==='string') fields=JSON.parse(fields)
+        const email=typeof fields?.email==='string'?fields.email.trim():''
+        const country=fields?.country
+        if (typeof country!=='string' || !/^[A-Z]{2}$/.test(country) ||
+            (email && (email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
+          return json(400,{error:'Check your email address and billing country.'})
+        }
+        buyer={email,country}
+      }
+      const result=await createOrder(buyer)
       return direct ? redirect(result.approveUrl) : json(200,result)
     }
     let body=req.body

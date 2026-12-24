@@ -17,17 +17,19 @@ export default async function handler(req,res) {
     return res.end()
   }
   res.setHeader('Content-Type','text/html; charset=utf-8')
+  const paypal = route==='checkout' ? ' https://*.paypal.com https://*.paypalobjects.com https://*.venmo.com' : ''
   res.setHeader('Content-Security-Policy',[
-    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "connect-src 'self'",
-    "img-src 'self' data: blob: "+origin,"media-src 'self' blob: "+origin,
-    "style-src 'self' 'unsafe-inline'", "base-uri 'self'", "object-src 'none'",
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'"+paypal, "connect-src 'self'"+paypal,
+    "frame-src 'self'"+paypal,
+    "img-src 'self' data: blob: "+origin+paypal,"media-src 'self' blob: "+origin+paypal,
+    "style-src 'self' 'unsafe-inline'"+paypal, "base-uri 'self'", "object-src 'none'",
     "form-action 'self' https://*.paypal.com", "frame-ancestors 'self'"
   ].join('; '))
   res.statusCode=200
   if(route==='checkout'||route==='success') {
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Robots-Tag','noindex')
-    const html=route==='success' ? renderSuccessPage() : renderCheckoutPage(params)
+    const html=route==='success' ? renderSuccessPage() : renderCheckoutPage(params,req.headers?.['x-vercel-ip-country'])
     return res.end(req.method==='HEAD'?undefined:html)
   }
   let fresh=true

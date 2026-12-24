@@ -21,36 +21,20 @@ export function paymentLink(raw) {
   throw Error(invalid)
 }
 
-export const directForm = '<form hidden id="start-paypal" action="/api/paypal-create" method="post"></form>'
-export const busy = `<script>
-  const payForm=document.getElementById('start-paypal')
-  const payButtons=document.querySelectorAll('button[form="start-paypal"]')
-  const unlock=()=>payButtons.forEach(button=>{button.disabled=false;button.removeAttribute('aria-busy')})
-  payForm.addEventListener('submit',e=>{
-    if(e.submitter?.disabled){e.preventDefault();return}
-    payButtons.forEach(button=>{button.disabled=true;button.setAttribute('aria-busy','true')})
-  })
-  window.addEventListener('pageshow',unlock)
-</script>`
-
 export function renderCheckout(page, checkout) {
   const { clientId, clientSecret } = getPayPalConfig()
-  const review = process.env.CHECKOUT_FLOW === 'review'
   const direct = Boolean(clientId && clientSecret)
   if (!direct && !checkout) return page.replace('<!--PAYPAL_SDK-->', '')
   const href = direct ? '/checkout' : paymentLink(checkout).replaceAll('&', '&amp;')
   const delivery = direct
     ? 'Return to this site after payment to download your guide. If you need help, contact @naturalbiolab with your order reference.'
     : 'Keep your PayPal receipt. Contact @naturalbiolab with your order reference for PDF delivery.'
-  const immediate = direct && !review
   return page
     .replace('<!--PAYPAL_SDK-->', '')
-    .replace(/<button class="(buy(?: small)?)">([\s\S]*?)<\/button>/g, (_, cls, label) => immediate
-      ? '<button type="submit" class="'+cls+'" form="start-paypal">'+label+'</button>'
-      : '<a class="btn '+cls+'" href="'+href+'">'+label+'</a>')
+    .replace(/<button class="(buy(?: small)?)">([\s\S]*?)<\/button>/g, (_, cls, label) =>
+      '<a class="btn '+cls+'" href="'+href+'" target="_blank" rel="noopener noreferrer">'+label+'</a>')
     .replace('<!--PAYMENT_INFO-->', '<small class="payment-note"><svg aria-hidden="true"><use href="#shield"/></svg><span>PayPal · Debit or credit card where available</span></small>')
     .replace(/<!--DELIVERY-->[\s\S]*?<!--END_DELIVERY-->/,
       '<details><summary>How can I pay?</summary><p>Choose “Get Now for $7” to pay through PayPal. If available, select “Pay with Debit or Credit Card” to check out as a guest. PayPal determines eligibility.</p></details><details><summary>How do I get the full PDF?</summary><p>'+delivery+'</p></details>')
     .replace(/<dialog aria-labelledby="order-heading">[\s\S]*?<\/dialog>/, '')
-    .replace('</body>', immediate ? directForm + busy + '</body>' : '</body>')
 }

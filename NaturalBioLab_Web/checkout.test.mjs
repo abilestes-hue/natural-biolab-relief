@@ -24,14 +24,41 @@ const order={id,intent:'CAPTURE',status:'APPROVED',purchase_units:[unit]}
 const paid={...order,status:'COMPLETED',purchase_units:[{...unit,payments:{captures:[{status:'COMPLETED',amount}]}}]}
 const res=()=>({headers:{},setHeader(k,v){this.headers[k]=v},end(data){this.body=data}})
 const post={method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'}}
-test('three direct buttons or optional review',()=>{
+test('three checkout links open separately without contacting PayPal on the landing page',()=>{
  const page=render(snapshot)
  assert(!page.includes('<dialog'))
- assert.equal(page.match(/<button type="submit"/g).length,3)
- assert(page.includes('action="/api/paypal-create" method="post"'))
- process.env.CHECKOUT_FLOW='review'
- assert.equal(render(snapshot).split('href="/checkout"').length-1,3)
- delete process.env.CHECKOUT_FLOW
+ assert.equal(page.split('href="/checkout" target="_blank" rel="noopener noreferrer"').length-1,3)
+ assert(!page.includes('www.paypal.com/sdk/js'))
+})
+test('eligible PayPal and card buttons use the public client id, with a fixed total and a redirect fallback',()=>{
+ const page=renderCheckoutPage(new URLSearchParams(),'ID')
+ assert(page.includes('enable-funding=card'))
+ assert(page.includes('client-id=example-id'))
+ assert(!page.includes('notreal')&&!page.includes(process.env.PDF_DOWNLOAD_URL))
+ assert(page.includes('<option value="ID" selected>'))
+ assert(page.includes('<small>USD</small>$7.00'))
+ assert(page.includes('action="/api/paypal-create" method="post"') || page.includes('method="post" action="/api/paypal-create"'))
+ assert(page.includes('window.paypal.Buttons('))
+ assert(page.includes('/success?token='))
+})
+test('SDK orders leave funding selection to PayPal and ignore browser price',async t=>{
+ const r=res()
+ mock(t,[token,(url,opts)=>{
+   const o=JSON.parse(opts.body)
+   assert.equal(o.purchase_units[0].amount.value,'7.00')
+   assert.equal(o.application_context.shipping_preference,'NO_SHIPPING')
+   assert.equal(o.payment_source,undefined)
+   assert.equal(o.payer.email_address,'buyer@example.org')
+   return Response.json({id})
+ }])
+ await create({method:'POST',headers:{'x-nbl-checkout':'sdk','content-type':'application/json'},body:{country:'US',email:'buyer@example.org',amount:'0.01'}},r)
+ assert.equal(r.statusCode,200)
+ assert.deepEqual(JSON.parse(r.body),{id})
+})
+test('reject malformed shopper information before API call',async()=>{
+ const r=res()
+ await create({method:'POST',headers:{'x-nbl-checkout':'sdk'},body:{country:'US',email:'invalid'}},r)
+ assert.equal(r.statusCode,400)
 })
 test('escaped configuration, canceled checkout and manual retry only',()=>{
  process.env.CHECKOUT_HEADING='<test>'
