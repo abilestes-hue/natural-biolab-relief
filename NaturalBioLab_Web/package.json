@@ -1,0 +1,8 @@
+{
+  "name": "natural-biolab-relief",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}
