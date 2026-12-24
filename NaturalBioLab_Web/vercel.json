@@ -3,7 +3,9 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/", "destination": "/api/index" }
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/checkout", "destination": "/api/index?route=checkout" },
+    { "source": "/success", "destination": "/api/index?route=success" }
   ],
   "redirects": [
     { "source": "/edit", "destination": "https://natural-biolab-relief.cloudyfrost1024.chatgpt.site/edit", "permanent": false },
