@@ -1,9 +1,12 @@
+import { isTesting } from './testing.mjs'
+
 export function getPayPalConfig() {
-  const clientId = (process.env.PAYPAL_CLIENT_ID || '').trim()
-  const clientSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim()
-  const mode = (process.env.PAYPAL_MODE || 'live').trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'live'
-  const baseUrl = mode === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com'
-  return { clientId, clientSecret, mode, baseUrl }
+  const sandbox=isTesting()
+  const mode=sandbox?'sandbox':'live'
+  const clientId=(sandbox ? process.env.PAYPAL_SANDBOX_CLIENT_ID : process.env.PAYPAL_CLIENT_ID)?.trim() || ''
+  const clientSecret=(sandbox ? process.env.PAYPAL_SANDBOX_CLIENT_SECRET : process.env.PAYPAL_CLIENT_SECRET)?.trim() || ''
+  const baseUrl=sandbox?'https://api-m.sandbox.paypal.com':'https://api-m.paypal.com'
+  return {clientId,clientSecret,mode,baseUrl}
 }
 
 import { randomUUID } from 'node:crypto'
@@ -27,7 +30,7 @@ function settings() {
   const clean = s => s.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
   const id = clean(cfg.clientId), secret = clean(cfg.clientSecret)
   if (!id || !secret) throw failure('setup')
-  const host = cfg.mode === 'sandbox' && process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : site
+  const host = cfg.mode === 'sandbox' ? 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || 'natural-biolab-testing.vercel.app') : site
   return { ...cfg, id, secret, host }
 }
 
@@ -120,6 +123,7 @@ export async function captureOrder(id) {
   const payments=unit.payments?.captures
   if (order.status!=='COMPLETED' || payments?.length!==1 || payments[0].status!=='COMPLETED' ||
       !samePrice(payments[0].amount) || unit.payments?.refunds?.length) throw failure('unconfirmed')
+  if (isTesting()) return {status:'COMPLETED',orderID:id,downloadUrl:'/api/index?route=test-pdf'}
   let downloadUrl=''
   try {
     const url=new URL(process.env.PDF_DOWNLOAD_URL?.trim())

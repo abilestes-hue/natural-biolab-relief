@@ -103,3 +103,72 @@ test('pending, refunded and mismatched orders do not unlock PDF',async t=>{
  }
 })
 test('invalid ID fails without contacting PayPal',async()=>await assert.rejects(captureOrder('123'),/invalid/))
+
+import handler from './api/index.js'
+import {getPayPalConfig} from './lib/paypal.mjs'
+import {renderSuccessPage} from './lib/success-page.mjs'
+import {testPdf} from './lib/testing.mjs'
+
+function setupTestEnv(t,values) {
+ const original={...process.env}
+ Object.assign(process.env,values)
+ t.after(()=>{
+   for(const key in values) {
+     if(original[key]===undefined) delete process.env[key]
+     else process.env[key]=original[key]
+   }
+ })
+}
+test('production ignores simulation URLs and does not serve test files',async()=>{
+ const page=renderCheckoutPage(new URLSearchParams('simulate=declined'))
+ assert(!page.includes('Simulate checkout'))
+ assert(!page.includes('sandbox.paypal.com'))
+ assert(!renderSuccessPage(new URLSearchParams('simulate=success')).includes('route=test-pdf'))
+ const r=res()
+ await handler({url:'/api/index?route=test-pdf',method:'GET'},r)
+ assert.equal(r.statusCode,404)
+})
+test('testing project never uses production credentials, redirects or PDF',async t=>{
+ setupTestEnv(t,{VERCEL_PROJECT_PRODUCTION_URL:'natural-biolab-testing.vercel.app',PAYPAL_MODE:'live',PAYPAL_SANDBOX_CLIENT_ID:'',PAYPAL_SANDBOX_CLIENT_SECRET:''})
+ const cfg=getPayPalConfig()
+ assert.equal(cfg.clientId,'')
+ assert.equal(cfg.clientSecret,'')
+ assert.equal(cfg.mode,'sandbox')
+ const page=renderCheckoutPage()
+ assert(page.includes('www.sandbox.paypal.com/sdk/js?client-id=sb'))
+ assert(!page.includes('example-id')&&!page.includes('/api/paypal-create'))
+ assert(page.includes('actions.order.create')&&page.includes('actions.order.capture'))
+ assert(page.includes('Simulate checkout'))
+ const result=renderSuccessPage(new URLSearchParams('simulate=success'))
+ assert(result.includes('Download test PDF') && !result.includes('playbook.pdf'))
+ await assert.rejects(createOrder(),/setup/)
+ await assert.rejects(captureOrder(id),/setup/)
+ for(const html of [page,result]){
+   for(const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(match[1])
+ }
+})
+test('test-only storefront offers three local links even if the editor supplies a live link',async t=>{
+ setupTestEnv(t,{PAYPAL_MODE:'sandbox'})
+ const fake=structuredClone(snapshot)
+ fake.current.paypalUrl='https://www.paypal.com/ncp/payment/FAKECHECKOUT'
+ mock(t,[()=>new Response(render(fake))])
+ const r=res()
+ await handler({method:'GET',url:'/'},r)
+ assert(r.body.includes('TEST ONLY')&&!r.body.includes('FAKECHECKOUT'))
+ assert.equal(r.body.split('href="/checkout"').length-1,3)
+ assert(r.headers['X-Robots-Tag'].includes('noindex'))
+})
+test('sandbox fulfillment uses test-only credentials, API, and PDF',async t=>{
+ setupTestEnv(t,{PAYPAL_MODE:'sandbox',PAYPAL_SANDBOX_CLIENT_ID:'test-merchant',PAYPAL_SANDBOX_CLIENT_SECRET:'demo'})
+ const m=mock(t,[token,paid])
+ assert.equal(getPayPalConfig().clientId,'test-merchant')
+ const result=await captureOrder(id)
+ assert.equal(result.downloadUrl,'/api/index?route=test-pdf')
+ assert(m.mock.calls.every(c=>new URL(c.arguments[0]).hostname==='api-m.sandbox.paypal.com'))
+ const r=res()
+ await handler({url:result.downloadUrl,method:'GET'},r)
+ assert.equal(r.headers['Content-Type'],'application/pdf')
+ assert(r.body.equals(testPdf()))
+ assert(r.body.includes('TEST ONLY'))
+ assert(!r.body.includes('playbook.pdf'))
+})

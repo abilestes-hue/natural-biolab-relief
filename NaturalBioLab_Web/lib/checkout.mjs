@@ -22,8 +22,8 @@ export function paymentLink(raw) {
 }
 
 export function renderCheckout(page, checkout) {
-  const { clientId, clientSecret } = getPayPalConfig()
-  const direct = Boolean(clientId && clientSecret)
+  const { clientId, clientSecret, mode } = getPayPalConfig()
+  const direct = mode === 'sandbox' || Boolean(clientId && clientSecret)
   if (!direct && !checkout) return page.replace('<!--PAYPAL_SDK-->', '')
   const href = direct ? '/checkout' : paymentLink(checkout).replaceAll('&', '&amp;')
   const delivery = direct

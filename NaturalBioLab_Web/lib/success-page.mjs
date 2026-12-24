@@ -1,4 +1,8 @@
-export function renderSuccessPage() {
+import { isTesting } from './testing.mjs'
+
+export function renderSuccessPage(params=new URLSearchParams()) {
+  const testing=isTesting()
+  const simulation=testing && ['success','sandbox'].includes(params.get('simulate'))
   return `<!doctype html>
 <html lang="en-US">
 <head>
@@ -20,8 +24,9 @@ export function renderSuccessPage() {
     <div id="ok-status" class="ok-pill">Verifying your payment...</div>
     <h1 style="color:#fff;margin:0 0 10px;font-size:1.7rem">The 5-Minute Natural Relief Bible</h1>
     <p id="ok-msg" style="color:#b9b6ae;margin:0 0 16px">Please wait a moment while we confirm your PayPal receipt.</p>
-    <a id="ok-dl" class="ok-btn" href="#" target="_blank" rel="noopener" hidden>Download Full PDF Now ↓</a>
+    <a id="ok-dl" class="ok-btn" href="#" target="_blank" rel="noopener" hidden>${testing?'Download test PDF ↓':'Download Full PDF Now ↓'}</a>
     <p id="ok-order" style="margin-top:14px;font-size:.85rem;color:#8e8b84"></p>
+    ${testing?'<p><a href="/checkout" style="color:#ffc262">Run another test</a></p>':''}
     <a href="/" style="display:inline-block;margin-top:20px;color:#b9b6ae;font-size:.9rem">← Return to Natural BioLab</a>
   </div>
 </div>
@@ -32,6 +37,14 @@ export function renderSuccessPage() {
   const msgEl = document.getElementById('ok-msg');
   const dlEl = document.getElementById('ok-dl');
   const orderEl = document.getElementById('ok-order');
+  ${simulation?`
+  statusEl.textContent='Test only'
+  msgEl.textContent='The test flow is complete. No real money was charged.'
+  orderEl.textContent='Simulation · USD 7.00'
+  dlEl.href='/api/index?route=test-pdf'
+  dlEl.hidden=false
+  return
+  `:''}
   if (!token) {
     statusEl.textContent = 'Missing Order Token';
     msgEl.textContent = 'No PayPal order token was found. If you already paid, message @naturalbiolab on Instagram with your receipt.';
@@ -45,8 +58,8 @@ export function renderSuccessPage() {
     });
     const d = await r.json();
     if (!r.ok || d.status !== 'COMPLETED') throw new Error(d.error || 'Could not confirm payment.');
-    statusEl.textContent = 'Payment Confirmed ✓';
-    msgEl.textContent = 'Thank you! Your complete 30-protocol digital PDF is ready below.';
+    statusEl.textContent = '${testing?'Sandbox payment confirmed':'Payment Confirmed ✓'}';
+    msgEl.textContent = '${testing?'Your test PDF is ready. No money was charged.':'Thank you! Your complete 30-protocol digital PDF is ready below.'}';
     orderEl.textContent = 'Order Reference: ' + d.orderID;
     if (d.downloadUrl) {
       dlEl.href = d.downloadUrl;

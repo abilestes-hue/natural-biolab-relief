@@ -1,3 +1,4 @@
+import { isTesting, sandboxActions, testControls } from './testing.mjs'
 import {getPayPalConfig} from './paypal.mjs'
 
 // Customer-facing copy can also be changed through Vercel environment variables.
@@ -16,15 +17,18 @@ const names=new Intl.DisplayNames(['en'],{type:'region'})
 const countries=regions.map(code=>[code,names.of(code)]).sort((a,b)=>a[1].localeCompare(b[1],'en'))
 
 export function renderCheckoutPage(params=new URLSearchParams(),country='US') {
-  const {clientId}=getPayPalConfig()
-  const id=clientId.replace(/^(['"])(.*)\1$/, '$2').trim()
-  const sdk=new URL('https://www.paypal.com/sdk/js')
+  const testing=isTesting()
+  const {clientId,clientSecret}=getPayPalConfig()
+  const demo=testing && !(clientId && clientSecret)
+  const id=demo ? 'sb' : clientId.replace(/^(['"])(.*)\1$/, '$2').trim()
+  const sdk=new URL(testing?'https://www.sandbox.paypal.com/sdk/js':'https://www.paypal.com/sdk/js')
   sdk.search=new URLSearchParams({'client-id':id,currency:'USD',components:'buttons',intent:'capture',
     'enable-funding':'card','disable-funding':'paylater,venmo,credit',locale:'en_US',commit:'true'})
   const accent=/^#[0-9a-f]{6}$/i.test(process.env.CHECKOUT_ACCENT||'')?process.env.CHECKOUT_ACCENT:fields.accent
   const selected=regions.includes(country)?country:'US'
   const options=countries.map(([code,name])=>'<option value="'+code+'"'+(code===selected?' selected':'')+'>'+escape(name)+'</option>').join('')
-  const message=params.has('error')?'We couldn’t open PayPal. Please try again later or contact Natural BioLab.':
+  const message=testing && params.get('simulate')==='declined'?'Test payment declined. No charge was made. Try another payment method.':
+    params.has('error')?'We couldn’t open PayPal. Please try again later or contact Natural BioLab.':
     params.has('canceled')?'Checkout canceled. No payment was taken.':''
   return `<!doctype html>
 <html lang="en-US">
@@ -99,6 +103,7 @@ svg{flex:none;width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:n
 <body>
 <main>
 <section class="left" aria-label="Payment">
+  ${testing?'<p style="margin:0 0 20px;font-weight:700;color:#804800">Sandbox only · Never enter a real card or PayPal password.</p>':''}
   <form id="details" onsubmit="return false">
     <div class="line"><label for="email">Email address</label><a href="/">Back to store</a></div>
     <input id="email" type="email" maxlength="254" placeholder="Your email address" autocomplete="email" inputmode="email">
@@ -110,11 +115,11 @@ svg{flex:none;width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:n
     <p id="feedback" role="alert">${message}</p>
     <p id="pending" role="status">Loading secure payment options…</p>
     <div id="buttons"></div>
-    <form id="fallback" hidden method="post" action="/api/paypal-create">
+    ${demo?'<div id="fallback" hidden><p class="hint">Sandbox buttons unavailable. Use the simulation controls in the order summary.</p></div>':`<form id="fallback" hidden method="post" action="/api/paypal-create">
       <button type="submit">${text('CHECKOUT_BUTTON',fields.button)}</button>
       <p class="hint">You can also pay by debit or credit card if PayPal offers guest checkout.</p>
     </form>
-    <noscript><style>#pending,#details{display:none}</style><form method="post" action="/api/paypal-create"><button>Continue to PayPal</button></form></noscript>
+    <noscript><style>#pending,#details{display:none}</style><form method="post" action="/api/paypal-create"><button>Continue to PayPal</button></form></noscript>`}
   </section>
   <footer>
     <p><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Payments are securely processed by PayPal</p>
@@ -136,6 +141,7 @@ svg{flex:none;width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:n
     <div class="money total"><dt>Total</dt><dd><small>USD</small>$7.00</dd></div>
   </dl>
   <p class="note">${text('CHECKOUT_NOTE',fields.note)}</p>
+  ${testing?testControls:''}
  </aside>
 </section>
 </main>
@@ -158,7 +164,7 @@ function startCheckout(){
       feedback.textContent=''
       return get('details').reportValidity()?actions.resolve():actions.reject()
     },
-    async createOrder(){
+    ${demo?sandboxActions:`async createOrder(){
       const email=get('email').value.trim()
       const country=get('country').value
       const r=await fetch('/api/paypal-create',{method:'POST',
@@ -175,7 +181,7 @@ function startCheckout(){
       pending.hidden=false
       pending.textContent='Verifying payment…'
       window.location.assign('/success?token='+encodeURIComponent(data.orderID))
-    },
+    },`}
     onCancel(){
       feedback.textContent='Checkout canceled. You can choose another payment method.'
     },

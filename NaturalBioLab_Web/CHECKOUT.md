@@ -22,3 +22,9 @@ Keep PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET together in Vercel Production, fr
 Use the production domain for the PayPal return and cancel URLs in lib/paypal.mjs. If the site moves domains, update those URLs. For previews use sandbox credentials and PAYPAL_MODE set to sandbox. Preview deployments refuse live payment requests.
 
 Run npm test for simulated order, redirect and capture checks. No payment is made by the tests. If /checkout?error=auth appears, check the Live credential pair and redeploy. Payment failures log only the processing stage, error code, status and PayPal debug identifier. Avoid asking a buyer to pay twice. Verify the order in PayPal before resolving a download problem.
+
+## Permanent test deployment
+
+The separate Vercel project natural-biolab-testing tracks the same main branch and NaturalBioLab_Web directory. Keep PAYPAL_MODE set to sandbox in this project. It never needs live credentials or PDF_DOWNLOAD_URL. Do not set PAYPAL_MODE to sandbox in the production store.
+
+On the test checkout use the three simulation links to preview success, decline and cancellation with no payment details. Success downloads a dummy PDF. For PayPal UI testing, use only sandbox buyer accounts or test cards. The shared sandbox SDK client (sb) uses browser-side test orders and cannot verify a live purchase or deliver the paid book. For end-to-end tests with your own sandbox merchant and the server order endpoints, set PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_CLIENT_SECRET together in the testing project and redeploy it once. No live credentials are read in sandbox mode.

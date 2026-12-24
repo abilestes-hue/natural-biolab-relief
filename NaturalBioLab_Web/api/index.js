@@ -1,3 +1,4 @@
+import {isTesting,testBar,testPdf} from '../lib/testing.mjs'
 import { published, render, origin } from '../lib/content.mjs'
 import { renderCheckoutPage } from '../lib/checkout-page.mjs'
 import { renderSuccessPage } from '../lib/success-page.mjs'
@@ -16,6 +17,20 @@ export default async function handler(req,res) {
     res.statusCode=405
     return res.end()
   }
+  const testing=isTesting()
+  if(testing) res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive')
+  if(route==='test-pdf') {
+    res.setHeader('Cache-Control','no-store')
+    if(!testing){res.statusCode=404;return res.end()}
+    res.statusCode=200
+    res.setHeader('Content-Type','application/pdf')
+    res.setHeader('Content-Disposition','attachment; filename="Natural-BioLab-TEST.pdf"')
+    return res.end(req.method==='HEAD'?undefined:testPdf())
+  }
+  const send=page=>{
+    if(testing) page=page.replace('<title>','<title>TEST ONLY | ').replace(/<body[^>]*>/,tag=>tag+testBar)
+    return res.end(req.method==='HEAD'?undefined:page)
+  }
   res.setHeader('Content-Type','text/html; charset=utf-8')
   const paypal = route==='checkout' ? ' https://*.paypal.com https://*.paypalobjects.com https://*.venmo.com' : ''
   res.setHeader('Content-Security-Policy',[
@@ -29,12 +44,13 @@ export default async function handler(req,res) {
   if(route==='checkout'||route==='success') {
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Robots-Tag','noindex')
-    const html=route==='success' ? renderSuccessPage() : renderCheckoutPage(params,req.headers?.['x-vercel-ip-country'])
-    return res.end(req.method==='HEAD'?undefined:html)
+    const html=route==='success' ? renderSuccessPage(params) : renderCheckoutPage(params,req.headers?.['x-vercel-ip-country'])
+    return send(html)
   }
   let fresh=true
   try { last=await published() } catch { fresh=false }
   res.setHeader('Cache-Control','public, max-age=0, must-revalidate')
   res.setHeader('Vercel-CDN-Cache-Control',fresh?'s-maxage=30, stale-while-revalidate=60':'s-maxage=10')
-  return res.end(req.method==='HEAD'?undefined:render(last))
+  if(testing) return send(render({...last,current:{...last.current,paypalUrl:''}}))
+  return send(render(last))
 }
