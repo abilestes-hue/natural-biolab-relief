@@ -5,7 +5,9 @@
   "rewrites": [
     { "source": "/", "destination": "/api/index" },
     { "source": "/checkout", "destination": "/api/index?route=checkout" },
-    { "source": "/success", "destination": "/api/index?route=success" }
+    { "source": "/success", "destination": "/api/index?route=success" },
+    { "source": "/api/paypal-create", "destination": "/api/index?route=paypal-create" },
+    { "source": "/api/paypal-capture", "destination": "/api/index?route=paypal-capture" }
   ],
   "redirects": [
     { "source": "/edit", "destination": "https://natural-biolab-relief.cloudyfrost1024.chatgpt.site/edit", "permanent": false },
